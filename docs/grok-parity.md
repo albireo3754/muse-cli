@@ -2,7 +2,7 @@
 
 This matrix compares the locally inspected Grok Bot 0.47.0 architecture with capabilities that can be implemented safely against Muse 4.1 build `1077426479`. It records verified behavior, not route-name speculation.
 
-| Capability | Grok Bot architecture | `mbot` status | Muse implementation |
+| Capability | Grok Bot architecture | `muse-cli` status | Muse implementation |
 | --- | --- | --- | --- |
 | Native macOS control | `CUGrokBotService` | Available | Swift Accessibility helper |
 | Agent discovery | First-party agent modules | Visible UI | `agents list`, `agent current` |
@@ -22,7 +22,7 @@ This matrix compares the locally inspected Grok Bot 0.47.0 architecture with cap
 
 ## Reliability Contract
 
-- Native action success is insufficient: `mbot` verifies the expected user turn before reporting acceptance.
+- Native action success is insufficient: `muse-cli` verifies the expected user turn before reporting acceptance.
 - Delegation completes only after a visible assistant turn follows the submitted user turn.
 - Every batch job reports its own response or error.
 - Prompt content travels through stdin or an in-process bridge dependency, never argv.

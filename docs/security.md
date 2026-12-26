@@ -25,7 +25,7 @@ The in-app bridge binds to `127.0.0.1` on an ephemeral port and authenticates ev
 
 The broker accepts only reviewed read methods. The first version supports shared-agent and session listing, explicit chat-history reads, and selected task/activity/artifact reads. Destructive or mutating methods are rejected even when Muse supports them.
 
-Any page script running in the attached Muse document can access page memory, so bootstrap only the script emitted by the locally installed `mbot` executable. Stop the broker after use and do not publish its generated bootstrap script while it is active.
+Any page script running in the attached Muse document can access page memory, so bootstrap only the script emitted by the locally installed `muse-cli` executable. Stop the broker after use and do not publish its generated bootstrap script while it is active.
 
 ## Private Transport
 

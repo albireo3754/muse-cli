@@ -1,26 +1,28 @@
-# mbot
+# muse-cli
 
 **Delegate work to Muse. Hear back in your terminal.**
 
-`mbot` is a zero-runtime-dependency, macOS-first CLI for the Muse desktop app. It can list the visible agent, read the current chat, send verified messages, wait for responses, and delegate batches into separate side chats. Humans can use it directly; other agents can use its versioned NDJSON bridge.
+`muse-cli` is a zero-runtime-dependency, macOS-first CLI for the Muse desktop app. It can list the visible agent, read the current chat, send verified messages, wait for responses, and delegate batches into separate side chats. Humans can use it directly; other agents can use its versioned NDJSON bridge.
 
 ```sh
 printf '%s' 'Research this independently and report back' \
-  | mbot delegate run 180 --json
+  | muse-cli delegate run 180 --json
 ```
 
 > [!IMPORTANT]
 > **Independent and unofficial.** This project is not affiliated with, endorsed by, sponsored by, or maintained by Meta Platforms, Inc. or the Muse team. “Meta,” “Muse,” and related names and marks belong to their respective owners and are used here only to describe compatibility. This project does not use Meta or Muse logos and does not bypass login, signing, attestation, or platform security.
 
 > [!NOTE]
-> **This is a maintained fork** of [ahnafyy/muse-bot-cli](https://github.com/ahnafyy/muse-bot-cli) (MIT, last upstream release 0.1.1). It tracks current Muse builds and the Korean UI. Changes since 0.1.1:
+> Based on [ahnafyy/muse-bot-cli](https://github.com/ahnafyy/muse-bot-cli) 0.1.1 (MIT), now developed here as its own project. The command is `muse-cli`; `mbot`, the original name, still works as an alias. Not related to the PyPI package of the same name, which talks to the muse.ai gateway with browser cookies. This tool only drives the desktop app you are already signed in to.
 >
-> - **Focus-free sending.** Messages are written to the composer through the accessibility value and sent with the Send button, so Muse no longer has to be the frontmost app and `mbot` never activates the window.
+> What changed since 0.1.1:
+>
+> - **Focus-free sending.** Messages are written to the composer through the accessibility value and sent with the Send button, so Muse does not have to be the frontmost app and the window is never activated.
 > - **Muse 20.1 chat layout.** Responses are read when reply controls live outside the response row; table cells are no longer read twice; the `중지`/`Stop` control marks a running response.
 > - **Korean UI labels** for the composer, side chats, user marker and timestamps.
-> - **Safer waiting.** A response counts as complete once its text has been stable for 4 seconds; multi-line messages are confirmed by whitespace-insensitive comparison; helper calls time out after 60 seconds.
+> - **Safer waiting.** A response counts as complete once its text has been stable for 4 seconds; multi-line messages are confirmed by whitespace-insensitive comparison; helper calls time out after 60 seconds; an open dialog is reported instead of a missing composer.
 >
-> Verified against Muse 20.1 (Korean) on macOS. Published on npm as [`@albireo3754/mbot`](https://www.npmjs.com/package/@albireo3754/mbot); the command is still `mbot`. Installing builds a small Swift helper, which needs the Xcode Command Line Tools.
+> Verified against Muse 20.1 (Korean) on macOS. Installing builds a small Swift helper, which needs the Xcode Command Line Tools.
 
 This project is experimental. Muse's private interfaces and accessibility tree may change between app builds.
 
@@ -31,41 +33,41 @@ This project is experimental. Muse's private interfaces and accessibility tree m
 - Muse running with the user already signed in for agent, chat, and delegation commands
 - Accessibility permission for the compiled `mbot-helper` or its parent terminal/editor
 
-`mbot` does not perform Muse login or create an authenticated session. It operates through the installed app and the session the user has already established. Installation diagnostics and static protocol catalogs can work while signed out, but live UI commands cannot.
+`muse-cli` does not perform Muse login or create an authenticated session. It operates through the installed app and the session the user has already established. Installation diagnostics and static protocol catalogs can work while signed out, but live UI commands cannot.
 
 ## Usage
 
 Install the package globally:
 
 ```sh
-npm install --global @albireo3754/mbot
+npm install --global @albireo3754/muse-cli
 ```
 
-Commands use the `mbot <group> <action>` form:
+Commands use the `muse-cli <group> <action>` form:
 
 ```sh
-mbot doctor
-mbot capabilities
-mbot protocol routes chat. --json
-mbot browser commands --json
-mbot auth status
-mbot ui status
-mbot agent current
-mbot agents list --json
-mbot chat current 10
-printf '%s' 'Summarize the current task' | mbot chat ask 120 --json
-printf '%s' 'Research this in a fresh chat' | mbot delegate run 180 --json
+muse-cli doctor
+muse-cli capabilities
+muse-cli protocol routes chat. --json
+muse-cli browser commands --json
+muse-cli auth status
+muse-cli ui status
+muse-cli agent current
+muse-cli agents list --json
+muse-cli chat current 10
+printf '%s' 'Summarize the current task' | muse-cli chat ask 120 --json
+printf '%s' 'Research this in a fresh chat' | muse-cli delegate run 180 --json
 ```
 
 ### Commands
 
 ```sh
-mbot ui request-permission
-mbot ui status
-mbot ui snapshot --json
-mbot agent current
-mbot agents list --json
-mbot chat current 20 --json
+muse-cli ui request-permission
+muse-cli ui status
+muse-cli ui snapshot --json
+muse-cli agent current
+muse-cli agents list --json
+muse-cli chat current 20 --json
 ```
 
 The snapshot is bounded and omits secure text fields. `agent current` returns the visible agent name, while `chat current` returns recent messages currently represented in Muse's accessibility tree.
@@ -75,12 +77,12 @@ The snapshot is bounded and omits secure text fields. `agent current` returns th
 Prompts are accepted on stdin so message text is not exposed in process arguments:
 
 ```sh
-printf '%s' 'Check whether this workflow works' | mbot chat send --json
-mbot chat status --json
-mbot chat wait 120 --json
-printf '%s' 'Research this independently' | mbot delegate run 180 --json
+printf '%s' 'Check whether this workflow works' | muse-cli chat send --json
+muse-cli chat status --json
+muse-cli chat wait 120 --json
+printf '%s' 'Research this independently' | muse-cli delegate run 180 --json
 printf '%s' '["Research option A","Research option B"]' \
-  | mbot delegate batch 180 --json
+  | muse-cli delegate batch 180 --json
 ```
 
 `chat send` verifies that Muse rendered the exact user turn. Ask, wait, and delegation commands only report completion after a visible assistant turn. Batch output includes a separate success, response, or error for each job.
@@ -92,13 +94,13 @@ The installed production Muse build does not expose an inspectable WKWebView, so
 Start the loopback broker:
 
 ```sh
-mbot bridge in-app serve
+muse-cli bridge in-app serve
 ```
 
 In a second terminal, copy the bootstrap script and evaluate it in the Muse page's Web Inspector console:
 
 ```sh
-mbot bridge in-app bootstrap | pbcopy
+muse-cli bridge in-app bootstrap | pbcopy
 ```
 
 The bootstrap locates Muse's existing authenticated RPC context. Muse tokens and Noise material remain inside Muse; only allowlisted request results cross the random-key loopback channel.
@@ -106,20 +108,20 @@ The bootstrap locates Muse's existing authenticated RPC context. Muse tokens and
 Once attached:
 
 ```sh
-mbot bridge in-app status
-mbot sessions list
-mbot chat history <session-id> 32
+muse-cli bridge in-app status
+muse-cli sessions list
+muse-cli chat history <session-id> 32
 ```
 
 ## Agent Bridge
 
-`mbot bridge stdio` reads one JSON request per line from stdin and writes one versioned JSON response per non-empty line to stdout.
+`muse-cli bridge stdio` reads one JSON request per line from stdin and writes one versioned JSON response per non-empty line to stdout.
 
 ```sh
 printf '%s\n' \
   '{"version":1,"id":"describe","op":"bridge.describe"}' \
   '{"version":1,"id":"routes","op":"protocol.routes","params":{"prefix":"chat."}}' \
-  | mbot bridge stdio
+  | muse-cli bridge stdio
 ```
 
 Requests use this shape:
@@ -183,4 +185,4 @@ You are responsible for reviewing prompts and actions, protecting your account a
 
 ## Trademark or Takedown Concerns
 
-If you represent Meta, the Muse team, or another rights holder and believe this project creates a trademark, copyright, security, or other concern, please [open an issue](https://github.com/albireo3754/muse-bot-cli/issues/new) on this fork, or on the [upstream project](https://github.com/ahnafyy/muse-bot-cli/issues/new).
+If you represent Meta, the Muse team, or another rights holder and believe this project creates a trademark, copyright, security, or other concern, please [open an issue](https://github.com/albireo3754/muse-cli/issues/new) in this repository.

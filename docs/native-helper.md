@@ -2,10 +2,10 @@
 
 ## Architecture
 
-The production Muse app does not expose its WKWebView to Web Inspector. `mbot` therefore uses a compiled Swift helper for the operations that macOS exposes through Accessibility.
+The production Muse app does not expose its WKWebView to Web Inspector. `muse-cli` therefore uses a compiled Swift helper for the operations that macOS exposes through Accessibility.
 
 ```text
-mbot command
+muse-cli command
     -> .build/mbot-helper
     -> AXFocusedWindow for com.meta.endo
     -> bounded accessibility tree
@@ -20,28 +20,28 @@ Build and request permission:
 
 ```sh
 npm run build:native
-mbot ui request-permission
+muse-cli ui request-permission
 ```
 
 Enable `mbot-helper`, or the parent editor/terminal that launches it, under **System Settings > Privacy & Security > Accessibility**. Confirm with:
 
 ```sh
-mbot ui status
+muse-cli ui status
 ```
 
 ## Commands
 
 ```sh
-mbot ui snapshot [max-depth] [max-nodes] --json
-mbot agent current [--json]
-mbot agents list [--json]
-mbot chat current [limit] [--json]
-mbot chat status [--json]
-mbot chat send [--json]
-mbot chat ask [timeout-seconds] [--json]
-mbot chat wait [timeout-seconds] [--json]
-mbot delegate run [timeout-seconds] [--json]
-mbot delegate batch [timeout-seconds] [--json]
+muse-cli ui snapshot [max-depth] [max-nodes] --json
+muse-cli agent current [--json]
+muse-cli agents list [--json]
+muse-cli chat current [limit] [--json]
+muse-cli chat status [--json]
+muse-cli chat send [--json]
+muse-cli chat ask [timeout-seconds] [--json]
+muse-cli chat wait [timeout-seconds] [--json]
+muse-cli delegate run [timeout-seconds] [--json]
+muse-cli delegate batch [timeout-seconds] [--json]
 ```
 
 Snapshots start at Muse's focused window, falling back to the first Muse window. Traversal defaults to bounded depth/node limits, clips long values, and never returns values from `AXSecureTextField` controls.

@@ -349,8 +349,8 @@ export function buildInAppBootstrap(state) {
 
 export async function runInAppBridgeServer({ output = process.stdout, ...options } = {}) {
   const bridge = await startInAppBridge(options);
-  output.write(`mbot in-app bridge listening on http://${bridge.state.host}:${bridge.state.port}\n`);
-  output.write(`Run "mbot bridge in-app bootstrap" in another terminal and evaluate it in Muse's Web Inspector.\n`);
+  output.write(`muse-cli in-app bridge listening on http://${bridge.state.host}:${bridge.state.port}\n`);
+  output.write(`Run "muse-cli bridge in-app bootstrap" in another terminal and evaluate it in Muse's Web Inspector.\n`);
 
   const stop = Promise.race([once(process, 'SIGINT'), once(process, 'SIGTERM')]);
   await stop;

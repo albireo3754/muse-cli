@@ -3,7 +3,7 @@
 Start the long-running bridge with:
 
 ```sh
-mbot bridge stdio
+muse-cli bridge stdio
 ```
 
 The transport is newline-delimited JSON on stdin/stdout. Each non-empty input line produces exactly one response line. Requests are processed sequentially and responses preserve request order.

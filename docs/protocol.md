@@ -11,7 +11,7 @@ The CLI keeps these surfaces separate. It parses installed JavaScript bundles as
 
 ## Compatibility
 
-`mbot doctor` computes a compatibility fingerprint from the Muse bundle identifier, app version and build, browser extension version, and selected protocol-bundle hashes. Consumers should treat a changed fingerprint as a compatibility event and rerun discovery before relying on private routes.
+`muse-cli doctor` computes a compatibility fingerprint from the Muse bundle identifier, app version and build, browser extension version, and selected protocol-bundle hashes. Consumers should treat a changed fingerprint as a compatibility event and rerun discovery before relying on private routes.
 
 The initial tested installation is:
 

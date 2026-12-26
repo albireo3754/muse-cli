@@ -21,9 +21,9 @@ import { groupRoutes } from '../protocol/catalog.mjs';
 
 export const VERSION = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
-const HELP = `mbot ${VERSION}
+const HELP = `muse-cli ${VERSION}
 
-Usage: mbot <command> [options]
+Usage: muse-cli <command> [options]
 
 Commands:
   doctor        Inspect the local Muse installation

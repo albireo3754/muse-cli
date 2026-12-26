@@ -7,7 +7,7 @@
 Muse provisions gateway credentials and Noise attestation material through native code. The in-app bridge leaves those values inside Muse and sends reviewed operations through the authenticated `HatchRpcContext` already used by the page.
 
 ```text
-mbot command
+muse-cli command
     -> authenticated loopback broker
     -> bootstrap inside Muse WKWebView
     -> existing HatchRpcContext.sendRequest
@@ -19,13 +19,13 @@ mbot command
 1. Start the broker and leave it running:
 
    ```sh
-   mbot bridge in-app serve
+   muse-cli bridge in-app serve
    ```
 
 2. In another terminal, place the generated bootstrap on the clipboard:
 
    ```sh
-   mbot bridge in-app bootstrap | pbcopy
+   muse-cli bridge in-app bootstrap | pbcopy
    ```
 
 3. Open Web Inspector for the Muse page, paste the script into its console, and evaluate it. The console prints `[mbot bridge] bootstrap installed`.
@@ -33,15 +33,15 @@ mbot command
 4. Verify the attachment:
 
    ```sh
-   mbot bridge in-app status
+   muse-cli bridge in-app status
    ```
 
 5. Run read operations:
 
    ```sh
-   mbot agents list --json
-   mbot sessions list --json
-   mbot chat history <session-id> 32 --json
+   muse-cli agents list --json
+   muse-cli sessions list --json
+   muse-cli chat history <session-id> 32 --json
    ```
 
 Stop the broker with Ctrl-C. Its state file is removed on graceful shutdown.
@@ -66,7 +66,7 @@ The public CLI initially exposes agent listing, session listing, and chat histor
 
 ## Compatibility
 
-The bootstrap discovers a React context value with Muse's `sendRequest` and `ensureLiveConnection` functions. This is a private implementation detail and may change with Muse updates. Run `mbot doctor` after an update and treat a changed fingerprint as requiring bridge revalidation.
+The bootstrap discovers a React context value with Muse's `sendRequest` and `ensureLiveConnection` functions. This is a private implementation detail and may change with Muse updates. Run `muse-cli doctor` after an update and treat a changed fingerprint as requiring bridge revalidation.
 
 The loopback approach depends on the Muse document allowing requests to `http://127.0.0.1` and exposing its WKWebView for inspection. The tested production build fails the inspectability requirement. Attachment therefore fails closed without exposing Muse credentials.
 

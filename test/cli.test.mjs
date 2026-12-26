@@ -26,11 +26,11 @@ const discovery = {
 
 const dependencies = { discover: async () => discovery };
 
-test('help presents mbot as the public executable', async () => {
+test('help presents muse-cli as the public executable', async () => {
   const result = await runCli(['help'], dependencies);
 
-  assert.match(result.output, /^mbot \d+\.\d+\.\d+/);
-  assert.match(result.output, /Usage: mbot <command>/);
+  assert.match(result.output, /^muse-cli \d+\.\d+\.\d+/);
+  assert.match(result.output, /Usage: muse-cli <command>/);
 });
 
 test('in-app bridge commands avoid Muse discovery and map session read operations', async () => {
