@@ -192,3 +192,24 @@ You are responsible for reviewing prompts and actions, protecting your account a
 ## Trademark or Takedown Concerns
 
 If you represent Meta, the Muse team, or another rights holder and believe this project creates a trademark, copyright, security, or other concern, please [open an issue](https://github.com/albireo3754/muse-cli/issues/new) in this repository.
+
+## Releases
+
+Merging to `main` runs [Release](https://github.com/albireo3754/muse-cli/actions/workflows/release.yml).
+Leave the version to CI. Use Conventional Commits in merge or squash titles:
+
+- `fix: ...` and ordinary changes bump the patch version.
+- `feat: ...` bumps the minor version.
+- `feat!: ...` or a `BREAKING CHANGE:` footer bumps the major version.
+
+The highest bump since the last stable tag wins. CI tests the CLI and native helper,
+smoke-tests a clean installation, then commits the version and lockfile using
+GitHub's built-in token. The npm trusted publisher is restricted to this repository,
+`release.yml` and the main-only `npm-production` environment. No npm token is needed.
+After verifying the public npm archive, CI creates the matching GitHub release
+with generated notes and both versioned and stable download names.
+
+If publication or verification fails, rerun **Release** on main. It reuses the
+reserved version and checks the archive integrity before skipping a completed
+publish. Never replace a published version. Fix the cause and merge a new change
+if the existing archive differs.
