@@ -10,10 +10,10 @@ import {
   readInAppBridgeState,
 } from '../bridge/in-app.mjs';
 import { discoverMuse } from '../platform/macos/muse-discovery.mjs';
-import { currentMuseUi } from '../platform/macos/muse-ui.mjs';
-import { runAccessibilityHelper } from '../platform/macos/accessibility.mjs';
+import { runAccessibilityHelper, takeSnapshot } from '../platform/macos/accessibility.mjs';
 import {
   openNewMuseSideChat,
+  readUi,
   sendCurrentMuseMessage,
   waitForMuseResponse,
 } from '../platform/macos/muse-actions.mjs';
@@ -220,6 +220,19 @@ export async function runCli(args, {
   const json = args.includes('--json');
   const commandArgs = args.filter((arg) => arg !== '--json');
 
+  async function ask(message, timeoutMs) {
+    const sent = await sendMessage(message, { helper: accessibilityHelper });
+    const response = await waitForResponse({ helper: accessibilityHelper, timeoutMs });
+    return { sent, ...response, ok: response.completed };
+  }
+
+  function answered(data, timeoutText) {
+    return {
+      exitCode: data.completed ? EXIT_CODE.SUCCESS : EXIT_CODE.OPERATION,
+      output: json ? jsonResult(data) : data.completed ? data.response.content : timeoutText,
+    };
+  }
+
   try {
     if (
       commandArgs.length === 0 ||
@@ -259,26 +272,13 @@ export async function runCli(args, {
             exitCode: EXIT_CODE.USAGE,
           });
         }
-        const data = await accessibilityHelper('snapshot', commandArgs.slice(2));
-        if (!data.ok) {
-          throw new CliError(data.error?.message ?? 'Muse snapshot failed.', {
-            code: data.error?.code ?? 'snapshot_failed',
-            exitCode: data.error?.code === 'accessibility_permission_required' ? EXIT_CODE.AUTH : EXIT_CODE.OPERATION,
-          });
-        }
+        const data = await takeSnapshot(accessibilityHelper, commandArgs.slice(2));
         return { exitCode: EXIT_CODE.SUCCESS, output: json ? jsonResult(data) : JSON.stringify(data.snapshot, null, 2) };
       }
     }
 
     if (commandArgs.length === 2 && commandArgs[0] === 'agent' && commandArgs[1] === 'current') {
-      const data = await accessibilityHelper('snapshot', ['20', '10000']);
-      if (!data.ok) {
-        throw new CliError(data.error?.message ?? 'Muse snapshot failed.', {
-          code: data.error?.code ?? 'snapshot_failed',
-          exitCode: data.error?.code === 'accessibility_permission_required' ? EXIT_CODE.AUTH : EXIT_CODE.OPERATION,
-        });
-      }
-      const current = currentMuseUi(data.snapshot);
+      const current = await readUi(accessibilityHelper);
       if (!current.agent) {
         throw new CliError('Current Muse agent was not found in the visible window.', {
           code: 'agent_not_found',
@@ -290,14 +290,7 @@ export async function runCli(args, {
     }
 
     if (commandArgs.length === 2 && commandArgs[0] === 'agents' && commandArgs[1] === 'list') {
-      const data = await accessibilityHelper('snapshot', ['20', '10000']);
-      if (!data.ok) {
-        throw new CliError(data.error?.message ?? 'Muse snapshot failed.', {
-          code: data.error?.code ?? 'snapshot_failed',
-          exitCode: data.error?.code === 'accessibility_permission_required' ? EXIT_CODE.AUTH : EXIT_CODE.OPERATION,
-        });
-      }
-      let agents = currentMuseUi(data.snapshot).agents;
+      let { agents } = await readUi(accessibilityHelper);
       let source = 'accessibility';
       if (agents.length === 0) {
         agents = await readAgents();
@@ -326,14 +319,7 @@ export async function runCli(args, {
           exitCode: EXIT_CODE.USAGE,
         });
       }
-      const data = await accessibilityHelper('snapshot', ['20', '10000']);
-      if (!data.ok) {
-        throw new CliError(data.error?.message ?? 'Muse snapshot failed.', {
-          code: data.error?.code ?? 'snapshot_failed',
-          exitCode: data.error?.code === 'accessibility_permission_required' ? EXIT_CODE.AUTH : EXIT_CODE.OPERATION,
-        });
-      }
-      const current = currentMuseUi(data.snapshot);
+      const current = await readUi(accessibilityHelper);
       const messages = current.messages.slice(-limit);
       const result = { ok: true, agent: current.agent, messages };
       const output = messages.map((message) => `[${message.role}] ${message.content}`).join('\n\n');
@@ -341,14 +327,7 @@ export async function runCli(args, {
     }
 
     if (commandArgs.length === 2 && commandArgs[0] === 'chat' && commandArgs[1] === 'status') {
-      const data = await accessibilityHelper('snapshot', ['20', '10000']);
-      if (!data.ok) {
-        throw new CliError(data.error?.message ?? 'Muse snapshot failed.', {
-          code: data.error?.code ?? 'snapshot_failed',
-          exitCode: data.error?.code === 'accessibility_permission_required' ? EXIT_CODE.AUTH : EXIT_CODE.OPERATION,
-        });
-      }
-      const current = currentMuseUi(data.snapshot);
+      const current = await readUi(accessibilityHelper);
       const result = { ok: true, agent: current.agent, status: current.status, messageCount: current.messages.length };
       return { exitCode: EXIT_CODE.SUCCESS, output: json ? jsonResult(result) : `Chat: ${current.status}` };
     }
@@ -360,25 +339,19 @@ export async function runCli(args, {
 
     if (commandArgs[0] === 'chat' && commandArgs[1] === 'wait' && commandArgs.length <= 3) {
       const result = await waitForResponse({ helper: accessibilityHelper, timeoutMs: timeoutFrom(commandArgs[2]) });
-      const output = result.completed ? result.response.content : 'No response before timeout.';
-      return { exitCode: result.completed ? EXIT_CODE.SUCCESS : EXIT_CODE.OPERATION, output: json ? jsonResult(result) : output };
+      return answered(result, 'No response before timeout.');
     }
 
-    if (commandArgs[0] === 'chat' && commandArgs[1] === 'ask' && commandArgs.length <= 3) {
-      const sent = await sendMessage(await readInput(), { helper: accessibilityHelper });
-      const response = await waitForResponse({ helper: accessibilityHelper, timeoutMs: timeoutFrom(commandArgs[2]) });
-      const result = { ok: response.completed, sent, ...response };
-      const output = response.completed ? response.response.content : 'Message was accepted, but no response arrived before timeout.';
-      return { exitCode: response.completed ? EXIT_CODE.SUCCESS : EXIT_CODE.OPERATION, output: json ? jsonResult(result) : output };
-    }
-
-    if (commandArgs[0] === 'delegate' && commandArgs[1] === 'run' && commandArgs.length <= 3) {
-      await openSideChat({ helper: accessibilityHelper });
-      const sent = await sendMessage(await readInput(), { helper: accessibilityHelper });
-      const response = await waitForResponse({ helper: accessibilityHelper, timeoutMs: timeoutFrom(commandArgs[2]) });
-      const result = { ok: response.completed, delegated: true, sent, ...response };
-      const output = response.completed ? response.response.content : 'Delegation was accepted, but no response arrived before timeout.';
-      return { exitCode: response.completed ? EXIT_CODE.SUCCESS : EXIT_CODE.OPERATION, output: json ? jsonResult(result) : output };
+    const delegated = commandArgs[0] === 'delegate' && commandArgs[1] === 'run';
+    if ((delegated || (commandArgs[0] === 'chat' && commandArgs[1] === 'ask')) && commandArgs.length <= 3) {
+      const timeoutMs = timeoutFrom(commandArgs[2]);
+      const message = await readInput();
+      if (delegated) await openSideChat({ helper: accessibilityHelper });
+      const answer = await ask(message, timeoutMs);
+      const subject = delegated ? 'Delegation' : 'Message';
+      return answered(delegated ? { ...answer, delegated } : answer, answer.status === 'sending'
+        ? `${subject} is still sending and may not have reached Muse.`
+        : `${subject} was accepted, but no response arrived before timeout.`);
     }
 
     if (commandArgs[0] === 'delegate' && commandArgs[1] === 'batch' && commandArgs.length <= 3) {
@@ -388,9 +361,7 @@ export async function runCli(args, {
       for (const [index, prompt] of prompts.entries()) {
         try {
           await openSideChat({ helper: accessibilityHelper });
-          const sent = await sendMessage(prompt, { helper: accessibilityHelper });
-          const response = await waitForResponse({ helper: accessibilityHelper, timeoutMs });
-          jobs.push({ index, ok: response.completed, prompt, sent, ...response });
+          jobs.push({ index, prompt, ...await ask(prompt, timeoutMs) });
         } catch (error) {
           jobs.push({ index, ok: false, prompt, error: { code: error.code ?? 'operation_failed', message: error.message } });
         }
@@ -465,7 +436,8 @@ export async function runCli(args, {
       exitCode: EXIT_CODE.USAGE,
     });
   } catch (error) {
-    const normalized = error instanceof CliError ? error : new CliError(error.message);
+    const code = typeof error.code === 'string' ? error.code : undefined;
+    const normalized = error instanceof CliError ? error : new CliError(error.message, { code });
     return { exitCode: normalized.exitCode, output: errorResult(normalized, json) };
   }
 }

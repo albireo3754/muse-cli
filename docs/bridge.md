@@ -50,7 +50,7 @@ Failure:
 | `browser.commands` | None | Installed browser-node command names |
 | `agents.list` | None | Agents visible in the current Muse window |
 | `chat.current` | Optional `limit` | Current visible messages |
-| `chat.status` | None | Current execution state and visible message count |
+| `chat.status` | None | Current state (`empty`, `sending`, `undelivered`, `waiting`, `running` or `completed`) and visible message count |
 | `chat.send` | Required `message` | Verified message acceptance |
 | `chat.ask` | Required `message`, optional `timeout_seconds` | Acceptance and assistant response |
 | `delegate.run` | Required `message`, optional `timeout_seconds` | Fresh side-chat result |
@@ -67,6 +67,7 @@ Failure:
 | `unsupported_version` | The requested bridge protocol version is unavailable |
 | `unsupported_operation` | The requested operation is not implemented |
 | `invalid_cli_response` | An internal CLI operation violated its JSON contract |
+| `message_not_delivered` | Muse could not confirm that the message reached the server; check the chat before sending it again |
 | `operation_failed` | The underlying CLI operation failed without a more specific error |
 | `internal_error` | An unexpected local failure occurred; details are intentionally suppressed |
 
