@@ -3,6 +3,11 @@ import { access } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { CliError, EXIT_CODE } from '../../core/errors.mjs';
+
+// Maximum depth and node count that cover the whole Muse window.
+export const SNAPSHOT_ARGS = Object.freeze(['20', '10000']);
+
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 function execFile(file, args, { input, maxBuffer } = {}) {
@@ -46,4 +51,20 @@ export async function runAccessibilityHelper(command, args = [], {
     }
     throw error;
   }
+}
+
+export async function perform(helper, command, args, fallback, options) {
+  const data = await helper(command, args, options);
+  if (!data?.ok) {
+    const code = data?.error?.code ?? 'muse_action_failed';
+    throw new CliError(data?.error?.message ?? fallback, {
+      code,
+      exitCode: code === 'accessibility_permission_required' ? EXIT_CODE.AUTH : EXIT_CODE.OPERATION,
+    });
+  }
+  return data;
+}
+
+export function takeSnapshot(helper, args = SNAPSHOT_ARGS) {
+  return perform(helper, 'snapshot', args, 'Muse snapshot failed.');
 }

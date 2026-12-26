@@ -1,50 +1,106 @@
 import assert from 'node:assert/strict';
-import {currentMuseUi} from '../src/platform/macos/muse-ui.mjs';
-import {sendCurrentMuseMessage,waitForMuseResponse,openNewMuseSideChat} from '../src/platform/macos/muse-actions.mjs';
 import test from 'node:test';
 
-// Korean Muse UI: 17.1 kept reply controls inside the response row, 20.1 moved them to
-// text-less sibling rows. Sending must not need Muse to be the frontmost app.
-test('Korean Muse 17.1 and 20.1: create side chat, focus-free send, wait, draft guard', async () => {
-  const node=(role, title, children=[], value='')=>({role,title,children,value});
-  const txt=v=>node('AXStaticText','',[],v);
-  const button=t=>node('AXButton',t);
-  const group=(...children)=>node('AXGroup','',children);
-  const question=group(txt('나:'),group(txt('연결 확인')));
-  const answer=text=>group(group(txt(text)),node('AXPopUpButton','추가 옵션'));
-  const view=(...rows)=>group(button('새로운 사이드 채팅'),node('AXGroup','채팅 메시지',rows),node('AXTextArea','메시지 보내기'));
-  const sent=view(question);
-  const replied=view(question,answer('첫째'),answer('둘째'),group(button('답장')));
-  assert.equal(currentMuseUi(sent).status,'waiting');
-  assert.equal(currentMuseUi(group(sent,button('응답 중지'))).status,'running');
-  assert.equal(currentMuseUi(replied).status,'completed');
-  assert.equal(currentMuseUi(replied).messages.length,2);
-  assert.equal(currentMuseUi(group(node('AXGroup','Chat messages',[group(txt('You:'),txt('hi')),group(txt('ok'),button('Reply'))]))).status,'completed');
-  // Muse 20.1: reply controls sit in text-less sibling rows, tables repeat cells under AXColumn,
-  // timestamps are Korean, and the composer of a named chat is titled "Message in <chat>".
-  const table=node('AXTable','',[node('AXRow','',[txt('views')]),node('AXColumn','',[txt('views')])]);
-  const v20=group(node('AXGroup','채팅 메시지',[group(txt('오후 4:21')),question,group(node('AXPopUpButton','추가 옵션')),
-    group(button('응답 복사')),group(button('답장하기')),group(group(txt('결과'),table))]),node('AXTextArea','Message in 조사'));
-  assert.equal(currentMuseUi(v20).status,'completed');
-  assert.equal(currentMuseUi(v20).messages.at(-1).content,'결과\nviews');
-  assert.equal(currentMuseUi(group(node('AXGroup','채팅 메시지',[group(txt('오후 4:21')),question]))).status,'waiting');
-  let snapshot=view(), submit=0, presses=0;
-  const helper=async (op,args,options)=>{
-    if(op==='snapshot')return {ok:true,snapshot};
-    if(op==='set-value'){assert.deepEqual(args,['메시지 보내기']);assert.equal(options.input,'연결 확인');
-      snapshot=group(button('새로운 사이드 채팅'),node('AXGroup','채팅 메시지',[]),node('AXTextArea','메시지 보내기',[],'연결 확인'),button('보내기'));return {ok:true}}
-    if(op==='press'&&args[0]==='보내기'){submit++;snapshot=sent;return {ok:true}}
-    assert.equal(op,'press');assert.deepEqual(args,['새로운 사이드 채팅']);presses++;return {ok:true};
+import { runCli } from '../src/cli/run.mjs';
+import { openNewMuseSideChat, sendCurrentMuseMessage, waitForMuseResponse } from '../src/platform/macos/muse-actions.mjs';
+import { currentMuseUi } from '../src/platform/macos/muse-ui.mjs';
+
+const node = (role, title, children = [], value = '') => ({ role, title, children, value });
+const txt = (value) => node('AXStaticText', '', [], value);
+const button = (title) => node('AXButton', title);
+const group = (...children) => node('AXGroup', '', children);
+const chat = (...rows) => node('AXGroup', '채팅 메시지', rows);
+const composer = (value = '') => node('AXTextArea', '메시지 보내기', [], value);
+const view = (...rows) => group(button('새로운 사이드 채팅'), chat(...rows), composer());
+
+const question = group(txt('나:'), group(txt('연결 확인')));
+const answer = (value) => group(group(txt(value)), node('AXPopUpButton', '추가 옵션'));
+const showing = (snapshot) => async () => ({ ok: true, snapshot });
+// Rows captured from Muse 20.1 when a message did not reach the server.
+const undelivered = view(
+  group(txt('오전 2:21')),
+  question,
+  group(node('AXPopUpButton', '추가 옵션')),
+  { ...group(txt('전달 확인되지 않음')), subrole: 'AXApplicationAlert' },
+  button('다시 시도'),
+);
+const sending = view(question, group(txt('아직 전송 중')));
+
+test('Korean Muse 17.1 rows report waiting, running and completed', () => {
+  assert.equal(currentMuseUi(view(question)).status, 'waiting');
+  assert.equal(currentMuseUi(group(view(question), button('응답 중지'))).status, 'running');
+
+  const replied = currentMuseUi(view(question, answer('첫째'), answer('둘째'), group(button('답장'))));
+  assert.equal(replied.status, 'completed');
+  assert.deepEqual(replied.messages, [
+    { role: 'user', content: '연결 확인' },
+    { role: 'assistant', content: '첫째\n둘째' },
+  ]);
+});
+
+test('Korean Muse 20.1 rows ignore controls, timestamps and repeated table cells', () => {
+  const table = node('AXTable', '', [node('AXRow', '', [txt('views')]), node('AXColumn', '', [txt('views')])]);
+  const ui = currentMuseUi(view(
+    group(txt('오후 4:21')),
+    question,
+    group(node('AXPopUpButton', '추가 옵션')),
+    group(button('응답 복사')),
+    group(button('답장하기')),
+    group(group(txt('결과'), table)),
+  ));
+  assert.equal(ui.status, 'completed');
+  assert.equal(ui.messages.at(-1).content, '결과\nviews');
+  assert.equal(currentMuseUi(view(group(txt('오후 4:21')), question)).status, 'waiting');
+});
+
+test('delivery notices describe the user message instead of becoming a response', () => {
+  const failed = currentMuseUi(undelivered);
+  assert.equal(failed.status, 'undelivered');
+  assert.deepEqual(failed.messages, [{ role: 'user', content: '연결 확인', delivery: 'undelivered' }]);
+  assert.equal(currentMuseUi(sending).status, 'sending');
+
+  const unknownAlert = { ...group(txt('새로운 알림')), subrole: 'AXApplicationAlert' };
+  assert.equal(currentMuseUi(view(question, unknownAlert)).status, 'waiting');
+
+  const english = node('AXGroup', 'Chat messages', [group(txt('You:'), txt('hi')), group(txt('Delivery not confirmed'))]);
+  assert.equal(currentMuseUi(group(english)).status, 'undelivered');
+});
+
+test('waiting fails on an undelivered message and never completes while sending', async () => {
+  await assert.rejects(waitForMuseResponse({ helper: showing(undelivered) }), { code: 'message_not_delivered' });
+
+  const pending = await waitForMuseResponse({ helper: showing(sending), timeoutMs: 5, intervalMs: 1, stableMs: 0 });
+  assert.equal(pending.completed, false);
+  assert.equal(pending.status, 'sending');
+
+  const result = await runCli(['chat', 'wait', '--json'], { accessibilityHelper: showing(undelivered) });
+  assert.equal(result.exitCode, 1);
+  assert.equal(JSON.parse(result.output).error.code, 'message_not_delivered');
+});
+
+test('a side chat is created and a message sent without activating Muse', async () => {
+  let snapshot = view();
+  const calls = [];
+  const helper = async (command, args, options) => {
+    if (command === 'snapshot') return { ok: true, snapshot };
+    calls.push([command, ...args]);
+    if (command === 'set-value') snapshot = group(chat(), composer(options.input), button('보내기'));
+    if (args[0] === '보내기') snapshot = view(question);
+    return { ok: true };
   };
-  assert.ok((await openNewMuseSideChat({helper})).created);
-  assert.ok((await sendCurrentMuseMessage('연결 확인',{helper})).accepted);
-  snapshot=replied;
-  assert.equal((await waitForMuseResponse({helper,stableMs:0})).response.content,'첫째\n둘째');
-  snapshot=group(node('AXGroup','채팅 메시지',[]),node('AXTextArea','메시지 보내기',[],'쓰던 초안'));
-  await assert.rejects(sendCurrentMuseMessage('연결 확인',{helper}),{code:'composer_not_empty'});
-  await assert.rejects(sendCurrentMuseMessage('  ',{helper}),{code:'missing_input'});
-  snapshot=group(node('AXGroup','채팅 메시지',[]),{role:'AXGroup',subrole:'AXApplicationDialog',title:'설정',children:[]});
-  await assert.rejects(sendCurrentMuseMessage('연결 확인',{helper}),{code:'muse_dialog_open'});
-  assert.equal(presses,1);assert.equal(submit,1);
-  
+
+  assert.ok((await openNewMuseSideChat({ helper })).created);
+  assert.ok((await sendCurrentMuseMessage('연결 확인', { helper })).accepted);
+  assert.deepEqual(calls, [['press', '새로운 사이드 채팅'], ['set-value', '메시지 보내기'], ['press', '보내기']]);
+
+  snapshot = view(question, answer('완료'));
+  assert.equal((await waitForMuseResponse({ helper, stableMs: 0 })).response.content, '완료');
+});
+
+test('sending refuses drafts, empty messages and open dialogs', async () => {
+  const send = (message, snapshot) => sendCurrentMuseMessage(message, { helper: showing(snapshot) });
+  const dialog = { ...node('AXGroup', '설정'), subrole: 'AXApplicationDialog' };
+  await assert.rejects(send('연결 확인', group(chat(), composer('쓰던 초안'))), { code: 'composer_not_empty' });
+  await assert.rejects(send('  ', view()), { code: 'missing_input' });
+  await assert.rejects(send('연결 확인', group(chat(), dialog)), { code: 'muse_dialog_open' });
 });
