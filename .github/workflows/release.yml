@@ -1,7 +1,7 @@
 name: Release
 
-# Publishes package.json's version when main carries a version that npm does not have yet.
-# npm auth is Trusted Publishing (OIDC), no token secret.
+# Releases package.json's version when main carries one that has no tag yet: a GitHub release
+# with the packed tarball, then npm through Trusted Publishing (OIDC, no token secret).
 on:
   push:
     branches: [main]
@@ -40,12 +40,18 @@ jobs:
           if npm view "$name@$version" version >/dev/null 2>&1; then echo "published=true" >> "$GITHUB_OUTPUT"; else echo "published=false" >> "$GITHUB_OUTPUT"; fi
           if git ls-remote --tags origin "v$version" | grep -q .; then echo "tagged=true" >> "$GITHUB_OUTPUT"; else echo "tagged=false" >> "$GITHUB_OUTPUT"; fi
 
-      - name: Publish to npm
-        if: steps.v.outputs.published == 'false'
-        run: npm publish --access public
-
       - name: Create GitHub Release
         if: steps.v.outputs.tagged == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v${{ steps.v.outputs.version }}" --target main --title "v${{ steps.v.outputs.version }}" --generate-notes
+        run: |
+          npm pack
+          cp albireo3754-muse-cli-*.tgz albireo3754-muse-cli.tgz
+          gh release create "v${{ steps.v.outputs.version }}" *.tgz --target main --title "v${{ steps.v.outputs.version }}" --generate-notes
+
+      # Needs a Trusted Publisher for this repository and workflow on npmjs.com. Until that
+      # exists the GitHub release above is the installable artifact, so this step only warns.
+      - name: Publish to npm
+        if: steps.v.outputs.published == 'false'
+        continue-on-error: true
+        run: npm publish --access public || { echo "::warning::npm publish failed. Configure the npm Trusted Publisher for this repository."; exit 1; }

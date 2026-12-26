@@ -43,6 +43,12 @@ Install the package globally:
 npm install --global @albireo3754/muse-cli
 ```
 
+Or install a release tarball straight from GitHub:
+
+```sh
+npm install --global https://github.com/albireo3754/muse-cli/releases/latest/download/albireo3754-muse-cli.tgz
+```
+
 Commands use the `muse-cli <group> <action>` form:
 
 ```sh
