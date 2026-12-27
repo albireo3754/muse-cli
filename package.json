@@ -1,6 +1,6 @@
 {
   "name": "@albireo3754/muse-cli",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "macOS CLI that drives the Muse desktop app through Accessibility: send without focus, wait for replies, delegate to side chats.",
   "type": "module",
   "bin": {
