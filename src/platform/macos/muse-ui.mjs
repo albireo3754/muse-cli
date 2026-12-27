@@ -194,6 +194,19 @@ export function currentChatFromSnapshot(snapshot) {
   return messagesFromRows(lowestCommonAncestor(markers)?.node.children);
 }
 
+// Muse 20.1 drops the Stop button while it works in its browser. The task card is the
+// only sign of that work, and the answer follows a few seconds after the card finishes.
+const TASK_RUNNING_LABELS = ['브라우저 세션 열기'];
+const TASK_FINISHED_LABELS = ['브라우저 미리 보기 열기'];
+
+function currentTask(snapshot) {
+  const rows = descendants(snapshot).find((node) => text(node.title) === '채팅 메시지')?.children ?? [];
+  const spoken = rows.filter((row) => !staticText(row).every(isTimestamp));
+  const turn = spoken.slice(spoken.findLastIndex((row) => staticText(row)[0] === '나:') + 1);
+  if (turn.some((row) => hasControl(row, TASK_RUNNING_LABELS))) return 'running';
+  return turn.length > 0 && hasControl(turn.at(-1), TASK_FINISHED_LABELS) ? 'finished' : null;
+}
+
 const STOP_LABELS = ['중지', '응답 중지', '생성 중지', '답변 중지', '응답 생성 중지', 'Stop', 'Stop generating'];
 
 function isStopControl(node) {
@@ -202,9 +215,9 @@ function isStopControl(node) {
   return (/\bMessage\b/.test(title) && /\bStop\b/.test(title)) || STOP_LABELS.includes(node.title || node.description);
 }
 
-function chatStatus(snapshot, last) {
+function chatStatus(snapshot, last, task) {
   if (last?.delivery) return last.delivery;
-  if (descendants(snapshot).some(isStopControl)) return 'running';
+  if (task === 'running' || descendants(snapshot).some(isStopControl)) return 'running';
   if (!last) return 'empty';
   return last.role === 'user' ? 'waiting' : 'completed';
 }
@@ -212,10 +225,12 @@ function chatStatus(snapshot, last) {
 export function currentMuseUi(snapshot) {
   const messages = currentChatFromSnapshot(snapshot);
   const agent = currentAgentFromSnapshot(snapshot);
+  const task = currentTask(snapshot);
   return {
     agent,
     agents: agentsFromSnapshot(snapshot, agent),
     messages,
-    status: chatStatus(snapshot, messages.at(-1)),
+    status: chatStatus(snapshot, messages.at(-1), task),
+    ...(task === 'finished' && { answerPending: true }),
   };
 }

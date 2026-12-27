@@ -7,6 +7,8 @@ import { currentMuseUi, descendants } from './muse-ui.mjs';
 const COMPOSER_LABELS = ['메시지 보내기', 'Send a message', 'Send message', 'Message'];
 const SEND_LABELS = ['보내기', '전송', 'Send', 'Send message'];
 const NEW_CHAT_LABELS = ['New side chat', '새로운 사이드 채팅'];
+const CHAT_LIST_SUFFIXES = ['Open chat and side chats', '채팅 및 사이드 채팅 열기'];
+const MAIN_CHAT_LABELS = ['기본 채팅으로 돌아가기'];
 
 export async function readUi(helper) {
   return currentMuseUi((await takeSnapshot(helper)).snapshot);
@@ -48,14 +50,29 @@ async function submitWithoutFocus(text, helper, snapshot) {
   if ((composer.value ?? '') !== '') {
     throw new CliError('Existing draft or unreadable composer. Nothing sent.', { code: 'composer_not_empty' });
   }
-  await perform(helper, 'set-value', [composer.title], 'Muse composer did not accept the message.', { input: text });
 
   let sendLabel;
-  for (let attempt = 0; attempt < 16 && !sendLabel; attempt += 1) {
-    await delay(attempt === 0 ? 0 : 150);
+  let shown = false;
+  for (let attempt = 0; attempt < 24 && !sendLabel; attempt += 1) {
+    // Muse reports success but ignores the value while its composer has no keyboard focus,
+    // and a side chat that has just opened can drop the first one. Only an empty composer is
+    // written again, so a draft is never overwritten.
+    if (attempt % 8 === 0 && !shown) {
+      if (attempt > 0) {
+        const { snapshot: current } = await takeSnapshot(helper);
+        if ((findNode(current, isComposer)?.value ?? '') !== '') break;
+      }
+      await helper('focus', [composer.title]);
+      await perform(helper, 'set-value', [composer.title], 'Muse composer did not accept the message.', { input: text });
+    }
+    await delay(attempt % 8 === 0 ? 0 : 150);
     const data = await helper('snapshot', SNAPSHOT_ARGS);
     if (!data?.ok || !sameText(findNode(data.snapshot, isComposer)?.value, text)) continue;
+    shown = true;
     sendLabel = findLabel(data.snapshot, (label) => SEND_LABELS.includes(label), 'AXButton');
+  }
+  if (!sendLabel && !shown) {
+    throw new CliError('Muse composer ignored the message. Nothing sent.', { code: 'composer_ignored_text' });
   }
   if (!sendLabel) {
     throw new CliError('Muse send button did not appear. The text may be left as a draft in the composer.', { code: 'send_button_not_found' });
@@ -90,7 +107,8 @@ export async function waitForMuseResponse({
   helper = runAccessibilityHelper,
   timeoutMs = 120_000,
   intervalMs = 1_000,
-  stableMs = 4_000,
+  stableMs = 8_000,
+  taskStableMs = 30_000,
 } = {}) {
   const deadline = Date.now() + timeoutMs;
   let latest = await readUi(helper);
@@ -107,13 +125,14 @@ export async function waitForMuseResponse({
     }
     const response = latest.messages.slice(userIndex + 1).findLast((item) => item.role === 'assistant');
     // Muse 20.1 has no reliable "generating" control, so a response only counts as
-    // finished once its text has stopped changing for stableMs.
+    // finished once its text has stopped changing for stableMs, or for taskStableMs when
+    // a finished task card is still the last thing in the chat.
     if (response && latest.status !== 'running') {
       if (seen !== response.content) {
         seen = response.content;
         seenAt = Date.now();
       }
-      if (Date.now() - seenAt >= stableMs) {
+      if (Date.now() - seenAt >= (latest.answerPending ? Math.max(stableMs, taskStableMs) : stableMs)) {
         return { ok: true, completed: true, agent: latest.agent, response };
       }
     } else {
@@ -127,12 +146,28 @@ export async function waitForMuseResponse({
   }
 }
 
+const findChatsLabel = (root) => findLabel(root, (label) => CHAT_LIST_SUFFIXES.some((suffix) => label.endsWith(suffix)), 'AXButton');
+
 export async function openNewMuseSideChat({ helper = runAccessibilityHelper } = {}) {
   const newChatLabel = (root) => findLabel(root, (label) => NEW_CHAT_LABELS.includes(label), 'AXButton');
   let { snapshot } = await takeSnapshot(helper);
   let createLabel = newChatLabel(snapshot);
+  const mainChatLabel = createLabel ? undefined : findLabel(snapshot, (label) => MAIN_CHAT_LABELS.includes(label), 'AXButton');
+  if (mainChatLabel) {
+    // An open side chat hides the chat list. Leave it only when no draft would be left behind.
+    if (findNode(snapshot, isComposer)?.value) {
+      throw new CliError('Existing draft in the open side chat. Nothing sent.', { code: 'composer_not_empty' });
+    }
+    await perform(helper, 'press', [mainChatLabel], 'Muse could not return to the main chat.');
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await delay(250);
+      ({ snapshot } = await takeSnapshot(helper));
+      createLabel = newChatLabel(snapshot);
+      if (createLabel || findChatsLabel(snapshot)) break;
+    }
+  }
   if (!createLabel) {
-    const chatsLabel = findLabel(snapshot, (label) => label.endsWith('Open chat and side chats'));
+    const chatsLabel = findChatsLabel(snapshot);
     if (!chatsLabel) throw new CliError('Muse Chats control was not found.', { code: 'chats_control_not_found' });
     await perform(helper, 'press', [chatsLabel], 'Muse chat panel could not be opened.');
     await delay(300);

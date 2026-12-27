@@ -17,10 +17,10 @@ printf '%s' 'Research this independently and report back' \
 >
 > What changed since 0.1.1:
 >
-> - **Focus-free sending.** Messages are written to the composer through the accessibility value and sent with the Send button, so Muse does not have to be the frontmost app and the window is never activated.
+> - **Focus-free sending.** Messages are written to the composer through the accessibility value and sent with the Send button, so Muse does not have to be the frontmost app and the window is never activated. The composer gets keyboard focus inside Muse first, because Muse ignores text written to an unfocused composer.
 > - **Muse 20.1 chat layout.** Responses are read when reply controls live outside the response row; table cells are no longer read twice; the `중지`/`Stop` control marks a running response.
 > - **Korean UI labels** for the composer, side chats, user marker and timestamps.
-> - **Safer waiting.** A response counts as complete once its text has been stable for 4 seconds; multi-line messages are confirmed by whitespace-insensitive comparison; helper calls time out after 60 seconds; an open dialog is reported instead of a missing composer.
+> - **Safer waiting.** A response counts as complete once its text has been stable for 8 seconds, and never while a browser task card is still working; multi-line messages are confirmed by whitespace-insensitive comparison; helper calls time out after 60 seconds; an open dialog is reported instead of a missing composer.
 >
 > Verified against Muse 20.1 (Korean) on macOS. Installing builds a small Swift helper, which needs the Xcode Command Line Tools.
 

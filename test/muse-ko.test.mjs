@@ -91,7 +91,7 @@ test('a side chat is created and a message sent without activating Muse', async 
 
   assert.ok((await openNewMuseSideChat({ helper })).created);
   assert.ok((await sendCurrentMuseMessage('연결 확인', { helper })).accepted);
-  assert.deepEqual(calls, [['press', '새로운 사이드 채팅'], ['set-value', '메시지 보내기'], ['press', '보내기']]);
+  assert.deepEqual(calls, [['press', '새로운 사이드 채팅'], ['focus', '메시지 보내기'], ['set-value', '메시지 보내기'], ['press', '보내기']]);
 
   snapshot = view(question, answer('완료'));
   assert.equal((await waitForMuseResponse({ helper, stableMs: 0 })).response.content, '완료');
@@ -103,4 +103,62 @@ test('sending refuses drafts, empty messages and open dialogs', async () => {
   await assert.rejects(send('연결 확인', group(chat(), composer('쓰던 초안'))), { code: 'composer_not_empty' });
   await assert.rejects(send('  ', view()), { code: 'missing_input' });
   await assert.rejects(send('연결 확인', group(chat(), dialog)), { code: 'muse_dialog_open' });
+});
+
+// Rows captured from Muse 20.1 while it worked in its browser.
+const taskCard = (detail, control) => group(group(txt('브라우저')), txt(detail), button(control), button('답장하기'));
+const workingCard = taskCard('두 번째 페이지 열기', '브라우저 세션 열기');
+const finishedCard = taskCard('완료됨 · 웹 페이지 제목 확인', '브라우저 미리 보기 열기');
+
+test('a browser task keeps the chat running until the answer after it arrives', async () => {
+  assert.equal(currentMuseUi(view(question, answer('확인 중이야'), workingCard)).status, 'running');
+  assert.equal(currentMuseUi(view(question, answer('확인 중이야'), finishedCard)).answerPending, true);
+  assert.equal(currentMuseUi(view(question, finishedCard, answer('끝'))).answerPending, undefined);
+  assert.equal(currentMuseUi(view(question, workingCard, question)).status, 'waiting');
+
+  const steps = [view(question, workingCard), ...Array(5).fill(view(question, finishedCard)), view(question, finishedCard, answer('끝'))];
+  let index = 0;
+  const helper = async () => ({ ok: true, snapshot: steps[Math.min(index++, steps.length - 1)] });
+  const result = await waitForMuseResponse({ helper, intervalMs: 1, stableMs: 0, taskStableMs: 5_000 });
+  assert.match(result.response.content, /끝$/);
+});
+
+test('a new side chat opens from another side chat through the Korean chat list', async () => {
+  const back = button('기본 채팅으로 돌아가기');
+  const list = button('채팅 채팅 및 사이드 채팅 열기');
+  let snapshot = group(back, chat(question), composer());
+  const calls = [];
+  const helper = async (command, args) => {
+    if (command === 'snapshot') return { ok: true, snapshot };
+    calls.push(args[0]);
+    if (args[0] === back.title) snapshot = group(list, chat(question), composer());
+    if (args[0] === list.title) snapshot = group(list, button('새로운 사이드 채팅'), chat(question), composer());
+    if (args[0] === '새로운 사이드 채팅') snapshot = group(back, chat(), composer());
+    return { ok: true };
+  };
+  assert.ok((await openNewMuseSideChat({ helper })).created);
+  assert.deepEqual(calls, [back.title, list.title, '새로운 사이드 채팅']);
+
+  snapshot = group(back, chat(question), composer('쓰던 초안'));
+  await assert.rejects(openNewMuseSideChat({ helper }), { code: 'composer_not_empty' });
+  assert.equal(calls.length, 3);
+});
+
+test('a composer that drops the first text is written again, and one that never takes it sends nothing', async () => {
+  const run = async (acceptAt) => {
+    let snapshot = view();
+    let writes = 0;
+    const pressed = [];
+    const helper = async (command, args, options) => {
+      if (command === 'snapshot') return { ok: true, snapshot };
+      if (command === 'set-value' && ++writes === acceptAt) snapshot = group(chat(), composer(options.input), button('보내기'));
+      if (command === 'press') { pressed.push(args[0]); snapshot = view(question); }
+      return { ok: true };
+    };
+    return { sent: await sendCurrentMuseMessage('연결 확인', { helper }).catch((error) => error.code), writes, pressed };
+  };
+  const second = await run(2);
+  assert.ok(second.sent.accepted);
+  assert.deepEqual([second.writes, second.pressed], [2, ['보내기']]);
+  assert.deepEqual(await run(Infinity), { sent: 'composer_ignored_text', writes: 3, pressed: [] });
 });
